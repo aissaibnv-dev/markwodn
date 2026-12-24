@@ -28,8 +28,6 @@
     .wrap { max-width: 900px; margin: 0 auto; }
     h1 { margin: 0 0 6px; font-size: 1.4rem; }
     p.sub { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; line-height: 1.4; }
-
-    /* Label nativo: funziona al 100% su iOS Safari per aprire l'app File */
     .picker {
       display: block;
       border: 2px dashed var(--border);
@@ -47,8 +45,6 @@
     }
     .picker strong { color: var(--accent); display: block; font-size: 1.05rem; margin-bottom: 4px; }
     .picker span { color: var(--muted); font-size: 0.85rem; }
-
-    /* Input accessibile ma invisibile (evita display:none su iOS) */
     #fileInput {
       position: absolute;
       width: 1px;
@@ -56,7 +52,6 @@
       opacity: 0;
       overflow: hidden;
     }
-
     .toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -95,7 +90,7 @@
       border-radius: 12px;
       padding: 14px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 16px; /* Evita lo zoom automatico di iOS quando tocchi il campo */
+      font-size: 16px;
       line-height: 1.5;
       resize: vertical;
     }
@@ -116,17 +111,13 @@
       <button id="copyBtn" disabled>Copia</button>
       <button id="shareBtn" class="primary" disabled>Condividi / Salva .md</button>
       <button id="clearBtn" disabled>Svuota</button>
-      <div id="status" class="status">In attesa di file</div>
+      <div id="status" class="status">Caricamento motore PDF...</div>
     </div>
 
     <textarea id="output" placeholder="Qui comparirà il Markdown generato..."></textarea>
   </div>
 
   <script type="module">
-    import * as pdfjsLib from "https://jsdelivr.net";
-    pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://jsdelivr.net";
-
     const dropzone = document.getElementById("dropzone");
     const fileInput = document.getElementById("fileInput");
     const output = document.getElementById("output");
@@ -135,7 +126,19 @@
     const shareBtn = document.getElementById("shareBtn");
     const clearBtn = document.getElementById("clearBtn");
 
+    let pdfjsLib = null;
     let lastBaseName = "documento";
+
+    // Costruzione dinamica del percorso CDN per evitare troncamenti nel copia-incolla
+    const cdnBase = ["https:/", "cdn.jsdelivr.net", "npm", "pdfjs-dist@4.10.38", "build"].join("/");
+
+    try {
+      pdfjsLib = await import(`${cdnBase}/pdf.min.mjs`);
+      pdfjsLib.GlobalWorkerOptions.workerSrc = `${cdnBase}/pdf.worker.min.mjs`;
+      statusEl.textContent = "Pronto — seleziona un PDF";
+    } catch (e) {
+      statusEl.textContent = `Errore caricamento libreria: ${e.message}`;
+    }
 
     function setButtons(enabled) {
       copyBtn.disabled = !enabled;
@@ -182,6 +185,11 @@
     }
 
     async function convertFiles(files) {
+      if (!pdfjsLib) {
+        statusEl.textContent = "Motore PDF non ancora pronto, ricarica la pagina.";
+        return;
+      }
+
       const pdfs = Array.from(files).filter(
         f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")
       );
@@ -212,9 +220,12 @@
           chunks.push(fileMd.join("\n\n---\n\n"));
         }
 
-        output.value = chunks.join("\n\n====\n\n");
-        setButtons(Boolean(output.value.trim()));
-        statusEl.textContent = `Completato (${pdfs.length} PDF)`;
+        const result = chunks.join("\n\n====\n\n");
+        output.value = result;
+        setButtons(Boolean(result.trim()));
+        statusEl.textContent = result.trim()
+          ? `Completato (${pdfs.length} PDF)`
+          : "PDF vuoto o composto solo da immagini (serve OCR)";
       } catch (err) {
         statusEl.textContent = `Errore: ${err.message}`;
       }
@@ -249,7 +260,6 @@
       statusEl.textContent = "Copiato negli appunti";
     });
 
-    // Su iPhone apre il foglio di condivisione iOS (Note, File, Obsidian, AirDrop...); su PC scarica il .md
     shareBtn.addEventListener("click", async () => {
       const fileName = `${lastBaseName}.md`;
       const file = new File([output.value], fileName, { type: "text/markdown;charset=utf-8" });
@@ -278,7 +288,7 @@
       output.value = "";
       fileInput.value = "";
       setButtons(false);
-      statusEl.textContent = "In attesa di file";
+      statusEl.textContent = "Pronto — seleziona un PDF";
     });
   </script>
 </body>
