@@ -1,295 +1,127 @@
 <!doctype html>
 <html lang="it">
 <head>
-  <link rel="apple-touch-icon" href="icon.png" />
-  <link rel="icon" type="image/png" href="icon.png" />
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>PDF → Markdown</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <title>PDF & Foto → Markdown</title>
   <style>
-    :root {
-      --bg: #0f172a;
-      --panel: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --border: #334155;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-    }
-    .wrap { max-width: 900px; margin: 0 auto; }
-    h1 { margin: 0 0 6px; font-size: 1.4rem; }
-    p.sub { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; line-height: 1.4; }
-    .picker {
-      display: block;
-      border: 2px dashed var(--border);
-      border-radius: 14px;
-      padding: 28px 18px;
-      text-align: center;
-      background: rgba(30, 41, 59, 0.6);
-      cursor: pointer;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .picker.dragover, .picker:active {
-      border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
-    }
-    .picker strong { color: var(--accent); display: block; font-size: 1.05rem; margin-bottom: 4px; }
-    .picker span { color: var(--muted); font-size: 0.85rem; }
-    #fileInput {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      opacity: 0;
-      overflow: hidden;
-    }
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 14px 0;
-      align-items: center;
-    }
-    button {
-      background: var(--panel);
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 10px 14px;
-      border-radius: 10px;
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 0.92rem;
-    }
-    button.primary {
-      background: var(--accent);
-      color: #0f172a;
-      border-color: transparent;
-    }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .status {
-      width: 100%;
-      color: var(--muted);
-      font-size: 0.85rem;
-      margin-top: 2px;
-    }
-    textarea {
-      width: 100%;
-      min-height: 52vh;
-      background: var(--panel);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 16px;
-      line-height: 1.5;
-      resize: vertical;
-    }
+    :root{--bg:#0f172a;--panel:#1e293b;--text:#f8fafc;--muted:#94a3b8;--accent:#38bdf8;--border:#334155}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+    .wrap{max-width:900px;margin:0 auto}h1{margin:0 0 6px;font-size:1.45rem}
+    .sub{margin:0 0 18px;color:var(--muted);font-size:.92rem;line-height:1.45}
+    .picker{display:block;border:2px dashed var(--border);border-radius:14px;padding:26px 18px;text-align:center;background:rgba(30,41,59,.6);cursor:pointer}
+    .picker strong{color:var(--accent);display:block;font-size:1.05rem;margin-bottom:5px}.picker span{color:var(--muted);font-size:.85rem}
+    input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;align-items:center}
+    button{background:var(--panel);color:var(--text);border:1px solid var(--border);padding:11px 14px;border-radius:10px;font-weight:600;font-size:.92rem}
+    button.primary{background:var(--accent);color:#0f172a;border-color:transparent}button:disabled{opacity:.45}
+    .status{width:100%;color:var(--muted);font-size:.85rem;margin-top:3px}
+    textarea{width:100%;min-height:50vh;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:14px;font:16px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+    .note{font-size:.82rem;color:var(--muted);line-height:1.4;margin-top:12px}
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <h1>PDF → Markdown</h1>
-    <p class="sub">Tocca il riquadro per scegliere uno o più PDF da <strong>File</strong> o <strong>iCloud Drive</strong>. Tutto resta sul tuo iPhone.</p>
-
-    <label id="dropzone" class="picker" for="fileInput">
-      <strong>Scegli PDF da File</strong>
-      <span>Oppure trascina i file qui su computer</span>
-    </label>
-    <input id="fileInput" type="file" accept=".pdf,application/pdf" multiple />
-
-    <div class="toolbar">
-      <button id="copyBtn" disabled>Copia</button>
-      <button id="shareBtn" class="primary" disabled>Condividi / Salva .md</button>
-      <button id="clearBtn" disabled>Svuota</button>
-      <div id="status" class="status">Caricamento motore PDF...</div>
-    </div>
-
-    <textarea id="output" placeholder="Qui comparirà il Markdown generato..."></textarea>
+<div class="wrap">
+  <h1>PDF & Foto → Markdown</h1>
+  <p class="sub">Converti PDF testuali, scansioni e immagini in Markdown. Tutto viene elaborato nel browser sul tuo dispositivo; i file non vengono caricati su un server.</p>
+  <label id="dropzone" class="picker" for="fileInput">
+    <strong>Seleziona PDF o immagini</strong>
+    <span>PDF, JPG, PNG, WEBP o HEIC supportato dal browser · più file insieme</span>
+  </label>
+  <input id="fileInput" type="file" accept=".pdf,application/pdf,image/*" multiple>
+  <div class="toolbar">
+    <button id="copyBtn" disabled>Copia testo</button>
+    <button id="saveBtn" class="primary" disabled>Condividi / Salva .md</button>
+    <button id="clearBtn" disabled>Svuota</button>
+    <div id="status" class="status">Carico PDF.js e motore OCR…</div>
   </div>
-
-  <script type="module">
-    const dropzone = document.getElementById("dropzone");
-    const fileInput = document.getElementById("fileInput");
-    const output = document.getElementById("output");
-    const statusEl = document.getElementById("status");
-    const copyBtn = document.getElementById("copyBtn");
-    const shareBtn = document.getElementById("shareBtn");
-    const clearBtn = document.getElementById("clearBtn");
-
-    let pdfjsLib = null;
-    let lastBaseName = "documento";
-
-    // Costruzione dinamica del percorso CDN per evitare troncamenti nel copia-incolla
-    const cdnBase = ["https:/", "cdn.jsdelivr.net", "npm", "pdfjs-dist@4.10.38", "build"].join("/");
-
-    try {
-      pdfjsLib = await import(`${cdnBase}/pdf.min.mjs`);
-      pdfjsLib.GlobalWorkerOptions.workerSrc = `${cdnBase}/pdf.worker.min.mjs`;
-      statusEl.textContent = "Pronto — seleziona un PDF";
-    } catch (e) {
-      statusEl.textContent = `Errore caricamento libreria: ${e.message}`;
+  <textarea id="output" placeholder="Il Markdown convertito apparirà qui. Puoi anche correggerlo prima di salvarlo."></textarea>
+  <p class="note">Nota: l’OCR richiede il download iniziale di Tesseract.js e dei dati linguistici. Per documenti riservati, usa una copia locale dell’app e verifica che le librerie siano caricate da sorgenti fidate. HEIC dipende dal supporto del browser.</p>
+</div>
+<script type="module">
+const $ = id => document.getElementById(id);
+const input=$("fileInput"), output=$("output"), status=$("status"), zone=$("dropzone");
+const copy=$("copyBtn"), save=$("saveBtn"), clear=$("clearBtn");
+let pdfjs=null, worker=null, lastName="documento";
+const pdfBase="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build";
+const ocrBase="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist";
+try{
+  pdfjs=await import(`${pdfBase}/pdf.min.mjs`);
+  pdfjs.GlobalWorkerOptions.workerSrc=`${pdfBase}/pdf.worker.min.mjs`;
+  const t=await import(`${ocrBase}/tesseract.min.js`);
+  worker=await t.createWorker("ita+eng",1,{logger:m=>{
+    if(m.status==="recognizing text") status.textContent=`OCR in corso: ${Math.round((m.progress||0)*100)}%`;
+    else if(m.status) status.textContent=`OCR: ${m.status}`;
+  }});
+  status.textContent="Pronto — seleziona PDF o immagini";
+}catch(e){status.textContent="Errore caricamento librerie: "+e.message;}
+function buttons(on){copy.disabled=save.disabled=clear.disabled=!on;}
+function cleanName(n){return n.replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_");}
+function markdownText(text){
+  return text.replace(/\r/g,"").split("\n").map(x=>x.trim()).filter(Boolean).join("\n\n");
+}
+async function imageOCR(file){
+  if(!worker) throw new Error("Motore OCR non disponibile");
+  status.textContent=`OCR immagine: ${file.name}`;
+  const result=await worker.recognize(file);
+  return `# ${cleanName(file.name)}\n\n${markdownText(result.data.text)}`;
+}
+async function pdfConvert(file){
+  if(!pdfjs) throw new Error("Motore PDF non disponibile");
+  status.textContent=`Apro ${file.name}…`;
+  const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
+  const pages=[`# ${cleanName(file.name)}`];
+  for(let n=1;n<=pdf.numPages;n++){
+    status.textContent=`${file.name} — pagina ${n}/${pdf.numPages}`;
+    const page=await pdf.getPage(n);
+    const content=await page.getTextContent();
+    let text=content.items.map(i=>i.str).filter(Boolean).join(" ");
+    text=text.replace(/[ \t]+/g," ").trim();
+    if(text.length<30){
+      const viewport=page.getViewport({scale:2});
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      const ctx=canvas.getContext("2d");
+      await page.render({canvasContext:ctx,viewport}).promise;
+      const result=await worker.recognize(canvas);
+      text=result.data.text;
     }
-
-    function setButtons(enabled) {
-      copyBtn.disabled = !enabled;
-      shareBtn.disabled = !enabled;
-      clearBtn.disabled = !enabled;
+    pages.push(`<!-- Pagina ${n} -->\n\n${markdownText(text)}`);
+  }
+  return pages.join("\n\n---\n\n");
+}
+async function convert(files){
+  const valid=Array.from(files).filter(f=>f.type==="application/pdf"||f.type.startsWith("image/")||/\.(pdf|jpg|jpeg|png|webp|heic)$/i.test(f.name));
+  if(!valid.length){status.textContent="Seleziona un PDF o un’immagine valida";return;}
+  lastName=valid.length===1?cleanName(valid[0].name):"documenti_uniti";
+  const results=[];
+  buttons(false);
+  try{
+    for(const f of valid){
+      results.push(f.type==="application/pdf"||/\.pdf$/i.test(f.name)?await pdfConvert(f):await imageOCR(f));
     }
-
-    function groupItemsIntoLines(items) {
-      const lines = [];
-      for (const item of items) {
-        if (!item.str || !item.str.trim()) continue;
-        const y = Math.round(item.transform[5]);
-        const x = item.transform[4];
-        const height = Math.abs(item.transform[3]) || 12;
-        let line = lines.find(l => Math.abs(l.y - y) <= 4);
-        if (!line) {
-          line = { y, height, parts: [] };
-          lines.push(line);
-        }
-        line.height = Math.max(line.height, height);
-        line.parts.push({ x, str: item.str });
-      }
-      lines.sort((a, b) => b.y - a.y);
-      return lines.map(l => {
-        l.parts.sort((a, b) => a.x - b.x);
-        const text = l.parts.map(p => p.str).join(" ").replace(/\s+/g, " ").trim();
-        return { text, height: l.height };
-      }).filter(l => l.text);
-    }
-
-    function linesToMarkdown(lines, medianHeight) {
-      return lines.map(({ text, height }) => {
-        if (/^[•\-*▪▸]\s*/.test(text)) {
-          return `- ${text.replace(/^[•\-*▪▸]\s*/, "")}`;
-        }
-        if (height >= medianHeight * 1.45 && text.length < 140) {
-          return `## ${text}`;
-        }
-        if (height >= medianHeight * 1.22 && text.length < 140) {
-          return `### ${text}`;
-        }
-        return text;
-      }).join("\n\n");
-    }
-
-    async function convertFiles(files) {
-      if (!pdfjsLib) {
-        statusEl.textContent = "Motore PDF non ancora pronto, ricarica la pagina.";
-        return;
-      }
-
-      const pdfs = Array.from(files).filter(
-        f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")
-      );
-      if (!pdfs.length) {
-        statusEl.textContent = "Nessun PDF valido selezionato";
-        return;
-      }
-
-      lastBaseName = pdfs.length === 1 ? pdfs[0].name.replace(/\.pdf$/i, "") : "documenti_uniti";
-      const chunks = [];
-
-      try {
-        for (const file of pdfs) {
-          statusEl.textContent = `Leggo ${file.name}...`;
-          const buffer = await file.arrayBuffer();
-          const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
-          const fileMd = [`# ${file.name.replace(/\.pdf$/i, "")}`];
-
-          for (let p = 1; p <= pdf.numPages; p++) {
-            statusEl.textContent = `${file.name} — pagina ${p}/${pdf.numPages}`;
-            const page = await pdf.getPage(p);
-            const content = await page.getTextContent();
-            const lines = groupItemsIntoLines(content.items);
-            const heights = lines.map(l => l.height).sort((a, b) => a - b);
-            const median = heights[Math.floor(heights.length / 2)] || 12;
-            fileMd.push(`<!-- Pagina ${p} -->\n\n${linesToMarkdown(lines, median)}`);
-          }
-          chunks.push(fileMd.join("\n\n---\n\n"));
-        }
-
-        const result = chunks.join("\n\n====\n\n");
-        output.value = result;
-        setButtons(Boolean(result.trim()));
-        statusEl.textContent = result.trim()
-          ? `Completato (${pdfs.length} PDF)`
-          : "PDF vuoto o composto solo da immagini (serve OCR)";
-      } catch (err) {
-        statusEl.textContent = `Errore: ${err.message}`;
-      }
-    }
-
-    fileInput.addEventListener("change", e => {
-      convertFiles(e.target.files);
-      fileInput.value = "";
-    });
-
-    ["dragenter", "dragover"].forEach(ev =>
-      dropzone.addEventListener(ev, e => {
-        e.preventDefault();
-        dropzone.classList.add("dragover");
-      })
-    );
-    ["dragleave", "drop"].forEach(ev =>
-      dropzone.addEventListener(ev, e => {
-        e.preventDefault();
-        dropzone.classList.remove("dragover");
-      })
-    );
-    dropzone.addEventListener("drop", e => convertFiles(e.dataTransfer.files));
-
-    copyBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(output.value);
-      } catch {
-        output.select();
-        document.execCommand("copy");
-      }
-      statusEl.textContent = "Copiato negli appunti";
-    });
-
-    shareBtn.addEventListener("click", async () => {
-      const fileName = `${lastBaseName}.md`;
-      const file = new File([output.value], fileName, { type: "text/markdown;charset=utf-8" });
-
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: fileName });
-          statusEl.textContent = "File condiviso / salvato";
-          return;
-        } catch (err) {
-          if (err.name === "AbortError") return;
-        }
-      }
-
-      const blob = new Blob([output.value], { type: "text/markdown;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      URL.revokeObjectURL(url);
-      statusEl.textContent = `Scaricato ${fileName}`;
-    });
-
-    clearBtn.addEventListener("click", () => {
-      output.value = "";
-      fileInput.value = "";
-      setButtons(false);
-      statusEl.textContent = "Pronto — seleziona un PDF";
-    });
-  </script>
+    output.value=results.join("\n\n====\n\n");
+    buttons(Boolean(output.value.trim()));
+    status.textContent=`Completato: ${valid.length} file`;
+  }catch(e){status.textContent="Errore: "+e.message;}
+}
+input.addEventListener("change",e=>{convert(e.target.files);input.value="";});
+["dragenter","dragover"].forEach(ev=>zone.addEventListener(ev,e=>{e.preventDefault();zone.style.borderColor="var(--accent)";}));
+["dragleave","drop"].forEach(ev=>zone.addEventListener(ev,e=>{e.preventDefault();zone.style.borderColor="var(--border)";}));
+zone.addEventListener("drop",e=>convert(e.dataTransfer.files));
+copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(output.value);}catch{output.select();document.execCommand("copy");}status.textContent="Testo copiato";});
+save.addEventListener("click",async()=>{
+  const name=lastName+".md", file=new File([output.value],name,{type:"text/markdown;charset=utf-8"});
+  if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:name});status.textContent="Condivisione completata";return;}catch(e){if(e.name==="AbortError")return;}}
+  const a=document.createElement("a"),url=URL.createObjectURL(file);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent="File Markdown scaricato";
+});
+clear.addEventListener("click",()=>{output.value="";buttons(false);status.textContent="Pronto — seleziona PDF o immagini";});
+</script>
 </body>
 </html>
