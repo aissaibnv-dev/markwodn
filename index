@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>PDF → Markdown</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    p.sub { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; line-height: 1.4; }
+
+    /* Label nativo: funziona al 100% su iOS Safari per aprire l'app File */
+    .picker {
+      display: block;
+      border: 2px dashed var(--border);
+      border-radius: 14px;
+      padding: 28px 18px;
+      text-align: center;
+      background: rgba(30, 41, 59, 0.6);
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .picker.dragover, .picker:active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .picker strong { color: var(--accent); display: block; font-size: 1.05rem; margin-bottom: 4px; }
+    .picker span { color: var(--muted); font-size: 0.85rem; }
+
+    /* Input accessibile ma invisibile (evita display:none su iOS) */
+    #fileInput {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      overflow: hidden;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 14px 0;
+      align-items: center;
+    }
+    button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: transparent;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .status {
+      width: 100%;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 2px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 52vh;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 16px; /* Evita lo zoom automatico di iOS quando tocchi il campo */
+      line-height: 1.5;
+      resize: vertical;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>PDF → Markdown</h1>
+    <p class="sub">Tocca il riquadro per scegliere uno o più PDF da <strong>File</strong> o <strong>iCloud Drive</strong>. Tutto resta sul tuo iPhone.</p>
+
+    <label id="dropzone" class="picker" for="fileInput">
+      <strong>Scegli PDF da File</strong>
+      <span>Oppure trascina i file qui su computer</span>
+    </label>
+    <input id="fileInput" type="file" accept=".pdf,application/pdf" multiple />
+
+    <div class="toolbar">
+      <button id="copyBtn" disabled>Copia</button>
+      <button id="shareBtn" class="primary" disabled>Condividi / Salva .md</button>
+      <button id="clearBtn" disabled>Svuota</button>
+      <div id="status" class="status">In attesa di file</div>
+    </div>
+
+    <textarea id="output" placeholder="Qui comparirà il Markdown generato..."></textarea>
+  </div>
+
+  <script type="module">
+    import * as pdfjsLib from "https://jsdelivr.net";
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://jsdelivr.net";
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const output = document.getElementById("output");
+    const statusEl = document.getElementById("status");
+    const copyBtn = document.getElementById("copyBtn");
+    const shareBtn = document.getElementById("shareBtn");
+    const clearBtn = document.getElementById("clearBtn");
+
+    let lastBaseName = "documento";
+
+    function setButtons(enabled) {
+      copyBtn.disabled = !enabled;
+      shareBtn.disabled = !enabled;
+      clearBtn.disabled = !enabled;
+    }
+
+    function groupItemsIntoLines(items) {
+      const lines = [];
+      for (const item of items) {
+        if (!item.str || !item.str.trim()) continue;
+        const y = Math.round(item.transform[5]);
+        const x = item.transform[4];
+        const height = Math.abs(item.transform[3]) || 12;
+        let line = lines.find(l => Math.abs(l.y - y) <= 4);
+        if (!line) {
+          line = { y, height, parts: [] };
+          lines.push(line);
+        }
+        line.height = Math.max(line.height, height);
+        line.parts.push({ x, str: item.str });
+      }
+      lines.sort((a, b) => b.y - a.y);
+      return lines.map(l => {
+        l.parts.sort((a, b) => a.x - b.x);
+        const text = l.parts.map(p => p.str).join(" ").replace(/\s+/g, " ").trim();
+        return { text, height: l.height };
+      }).filter(l => l.text);
+    }
+
+    function linesToMarkdown(lines, medianHeight) {
+      return lines.map(({ text, height }) => {
+        if (/^[•\-*▪▸]\s*/.test(text)) {
+          return `- ${text.replace(/^[•\-*▪▸]\s*/, "")}`;
+        }
+        if (height >= medianHeight * 1.45 && text.length < 140) {
+          return `## ${text}`;
+        }
+        if (height >= medianHeight * 1.22 && text.length < 140) {
+          return `### ${text}`;
+        }
+        return text;
+      }).join("\n\n");
+    }
+
+    async function convertFiles(files) {
+      const pdfs = Array.from(files).filter(
+        f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")
+      );
+      if (!pdfs.length) {
+        statusEl.textContent = "Nessun PDF valido selezionato";
+        return;
+      }
+
+      lastBaseName = pdfs.length === 1 ? pdfs[0].name.replace(/\.pdf$/i, "") : "documenti_uniti";
+      const chunks = [];
+
+      try {
+        for (const file of pdfs) {
+          statusEl.textContent = `Leggo ${file.name}...`;
+          const buffer = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+          const fileMd = [`# ${file.name.replace(/\.pdf$/i, "")}`];
+
+          for (let p = 1; p <= pdf.numPages; p++) {
+            statusEl.textContent = `${file.name} — pagina ${p}/${pdf.numPages}`;
+            const page = await pdf.getPage(p);
+            const content = await page.getTextContent();
+            const lines = groupItemsIntoLines(content.items);
+            const heights = lines.map(l => l.height).sort((a, b) => a - b);
+            const median = heights[Math.floor(heights.length / 2)] || 12;
+            fileMd.push(`<!-- Pagina ${p} -->\n\n${linesToMarkdown(lines, median)}`);
+          }
+          chunks.push(fileMd.join("\n\n---\n\n"));
+        }
+
+        output.value = chunks.join("\n\n====\n\n");
+        setButtons(Boolean(output.value.trim()));
+        statusEl.textContent = `Completato (${pdfs.length} PDF)`;
+      } catch (err) {
+        statusEl.textContent = `Errore: ${err.message}`;
+      }
+    }
+
+    fileInput.addEventListener("change", e => {
+      convertFiles(e.target.files);
+      fileInput.value = "";
+    });
+
+    ["dragenter", "dragover"].forEach(ev =>
+      dropzone.addEventListener(ev, e => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      })
+    );
+    ["dragleave", "drop"].forEach(ev =>
+      dropzone.addEventListener(ev, e => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+      })
+    );
+    dropzone.addEventListener("drop", e => convertFiles(e.dataTransfer.files));
+
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(output.value);
+      } catch {
+        output.select();
+        document.execCommand("copy");
+      }
+      statusEl.textContent = "Copiato negli appunti";
+    });
+
+    // Su iPhone apre il foglio di condivisione iOS (Note, File, Obsidian, AirDrop...); su PC scarica il .md
+    shareBtn.addEventListener("click", async () => {
+      const fileName = `${lastBaseName}.md`;
+      const file = new File([output.value], fileName, { type: "text/markdown;charset=utf-8" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: fileName });
+          statusEl.textContent = "File condiviso / salvato";
+          return;
+        } catch (err) {
+          if (err.name === "AbortError") return;
+        }
+      }
+
+      const blob = new Blob([output.value], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      statusEl.textContent = `Scaricato ${fileName}`;
+    });
+
+    clearBtn.addEventListener("click", () => {
+      output.value = "";
+      fileInput.value = "";
+      setButtons(false);
+      statusEl.textContent = "In attesa di file";
+    });
+  </script>
+</body>
+</html>
